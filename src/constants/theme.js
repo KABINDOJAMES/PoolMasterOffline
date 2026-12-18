@@ -48,24 +48,21 @@ export const DEFAULT_SETTINGS = {
   aimingWheel: false,
   tapToShoot: false,
   sounds: true,
-  pocketSize: 'NORMAL',
 };
 
-export const POCKET_SCALES = {
-  SMALL: 0.82,
-  NORMAL: 1.0,
-  LARGE: 1.28,
-};
-
-// Exact Image 2 landscape ratio (~2.13 : 1)
 export const TABLE = {
-  WIDTH: 640,
-  HEIGHT: 300,
-  RAIL: 22,
+  WIDTH: 560,
+  HEIGHT: 308,
+  RAIL: 21,
   BALL_RADIUS: 10.5,
-  POCKET_RADIUS: 17,
-  CORNER_POCKET_RADIUS: 18.5,
-  SIDE_POCKET_RADIUS: 16.5,
+  POCKET_RADIUS: 18,
+  CORNER_POCKET_RADIUS: 21.5, 
+  SIDE_POCKET_RADIUS: 16.3, 
+};
+
+export const TABLE_POS = {
+  HEAD_STRING_X: 156,      
+  FOOT_SPOT_X: 404,           
 };
 
 export const BALL_COLORS = {

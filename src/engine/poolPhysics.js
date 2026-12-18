@@ -1,4 +1,4 @@
-import { TABLE, POCKET_SCALES } from '../constants/theme';
+import { TABLE } from '../constants/theme';
 
 const FRICTION_BASE = 0.989;
 const ROLLING_DECEL = 0.016;
@@ -9,12 +9,19 @@ const MAX_SHOT_SPEED = 24;
 const ROLL_SPIN_MULTIPLIER = 1.65;
 const BASE_SUBSTEPS = 8;
 
+
 export const TABLE_GEOM = {
-  CUSHION_DEPTH: 7,
-  CORNER_MOUTH: 30,
-  CORNER_THROAT: 17,
-  SIDE_MOUTH: 24,
-  SIDE_THROAT: 15,
+  CUSHION_DEPTH: 11,
+  CORNER_MOUTH: 35,
+  CORNER_THROAT: 24,
+  SIDE_MOUTH: 22.5,
+  SIDE_THROAT: 15.5,
+};
+
+export const TABLE_POS = {
+  HEAD_STRING_X: TABLE.RAIL + (TABLE.WIDTH - TABLE.RAIL * 2) * 0.25,
+  MID_SPOT_X:    TABLE.RAIL + (TABLE.WIDTH - TABLE.RAIL * 2) * 0.50,
+  FOOT_SPOT_X:   TABLE.RAIL + (TABLE.WIDTH - TABLE.RAIL * 2) * 0.75,
 };
 
 function cross3(a, b) {
@@ -80,22 +87,21 @@ export function rollBall3D(ball, dx, dy) {
   ball.w = w;
 }
 
-export function getPockets(pocketSize = 'NORMAL') {
+
+export function getPockets() {
   const { WIDTH, HEIGHT, RAIL, CORNER_POCKET_RADIUS, SIDE_POCKET_RADIUS } = TABLE;
-  const scale = POCKET_SCALES[pocketSize] ?? 1.0;
-  const cornerR = CORNER_POCKET_RADIUS * scale * 1.05;
-  const sideR = SIDE_POCKET_RADIUS * scale * 1.05;
   const midX = WIDTH / 2;
 
   return [
-    { id: 'TL', x: RAIL, y: RAIL, r: cornerR },
-    { id: 'TR', x: WIDTH - RAIL, y: RAIL, r: cornerR },
-    { id: 'MT', x: midX, y: RAIL, r: sideR },
-    { id: 'MB', x: midX, y: HEIGHT - RAIL, r: sideR },
-    { id: 'BL', x: RAIL, y: HEIGHT - RAIL, r: cornerR },
-    { id: 'BR', x: WIDTH - RAIL, y: HEIGHT - RAIL, r: cornerR },
+    { id: 'TL', x: RAIL + 3, y: RAIL + 3, r: CORNER_POCKET_RADIUS, type: 'corner' },
+    { id: 'TR', x: WIDTH - RAIL - 3, y: RAIL + 3, r: CORNER_POCKET_RADIUS, type: 'corner' },
+    { id: 'MT', x: midX, y: RAIL - 5, r: SIDE_POCKET_RADIUS, type: 'side' },
+    { id: 'MB', x: midX, y: HEIGHT - RAIL + 5, r: SIDE_POCKET_RADIUS, type: 'side' },
+    { id: 'BL', x: RAIL + 3, y: HEIGHT - RAIL - 3, r: CORNER_POCKET_RADIUS, type: 'corner' },
+    { id: 'BR', x: WIDTH - RAIL - 3, y: HEIGHT - RAIL - 3, r: CORNER_POCKET_RADIUS, type: 'corner' },
   ];
 }
+
 
 export function getCushionSegments() {
   const { WIDTH, HEIGHT, RAIL } = TABLE;
@@ -107,6 +113,8 @@ export function getCushionSegments() {
     SIDE_THROAT: sideThroat,
   } = TABLE_GEOM;
   const midX = WIDTH / 2;
+  const cx = WIDTH / 2;
+  const cy = HEIGHT / 2;
 
   const makeSeg = (ax, ay, bx, by, towardX, towardY) => {
     const dx = bx - ax;
@@ -123,47 +131,43 @@ export function getCushionSegments() {
     return { ax, ay, bx, by, nx, ny };
   };
 
-  const cx = WIDTH / 2;
-  const cy = HEIGHT / 2;
-
   return [
-    // Top rail left & right of MT
+    // Main straight rail noses
     makeSeg(RAIL + cornerMouth, RAIL + C, midX - sideMouth, RAIL + C, cx, cy),
     makeSeg(midX + sideMouth, RAIL + C, WIDTH - RAIL - cornerMouth, RAIL + C, cx, cy),
-    // Bottom rail left & right of MB
     makeSeg(RAIL + cornerMouth, HEIGHT - RAIL - C, midX - sideMouth, HEIGHT - RAIL - C, cx, cy),
     makeSeg(midX + sideMouth, HEIGHT - RAIL - C, WIDTH - RAIL - cornerMouth, HEIGHT - RAIL - C, cx, cy),
-    // Left & right short rails
     makeSeg(RAIL + C, RAIL + cornerMouth, RAIL + C, HEIGHT - RAIL - cornerMouth, cx, cy),
     makeSeg(WIDTH - RAIL - C, RAIL + cornerMouth, WIDTH - RAIL - C, HEIGHT - RAIL - cornerMouth, cx, cy),
 
-    // Corner jaws
-    makeSeg(RAIL + cornerMouth, RAIL + C, RAIL + cornerThroat, RAIL - 3, RAIL, RAIL),
-    makeSeg(RAIL + C, RAIL + cornerMouth, RAIL - 3, RAIL + cornerThroat, RAIL, RAIL),
+    // Corner pocket jaws (45° parallel all the way into the hole)
+    makeSeg(RAIL + cornerMouth, RAIL + C, RAIL + cornerThroat, RAIL, RAIL, RAIL),
+    makeSeg(RAIL + C, RAIL + cornerMouth, RAIL, RAIL + cornerThroat, RAIL, RAIL),
 
-    makeSeg(WIDTH - RAIL - cornerMouth, RAIL + C, WIDTH - RAIL - cornerThroat, RAIL - 3, WIDTH - RAIL, RAIL),
-    makeSeg(WIDTH - RAIL - C, RAIL + cornerMouth, WIDTH - RAIL + 3, RAIL + cornerThroat, WIDTH - RAIL, RAIL),
+    makeSeg(WIDTH - RAIL - cornerMouth, RAIL + C, WIDTH - RAIL - cornerThroat, RAIL, WIDTH - RAIL, RAIL),
+    makeSeg(WIDTH - RAIL - C, RAIL + cornerMouth, WIDTH - RAIL, RAIL + cornerThroat, WIDTH - RAIL, RAIL),
 
-    makeSeg(RAIL + cornerMouth, HEIGHT - RAIL - C, RAIL + cornerThroat, HEIGHT - RAIL + 3, RAIL, HEIGHT - RAIL),
-    makeSeg(RAIL + C, HEIGHT - RAIL - cornerMouth, RAIL - 3, HEIGHT - RAIL - cornerThroat, RAIL, HEIGHT - RAIL),
+    makeSeg(RAIL + cornerMouth, HEIGHT - RAIL - C, RAIL + cornerThroat, HEIGHT - RAIL, RAIL, HEIGHT - RAIL),
+    makeSeg(RAIL + C, HEIGHT - RAIL - cornerMouth, RAIL, HEIGHT - RAIL - cornerThroat, RAIL, HEIGHT - RAIL),
 
-    makeSeg(WIDTH - RAIL - cornerMouth, HEIGHT - RAIL - C, WIDTH - RAIL - cornerThroat, HEIGHT - RAIL + 3, WIDTH - RAIL, HEIGHT - RAIL),
-    makeSeg(WIDTH - RAIL - C, HEIGHT - RAIL - cornerMouth, WIDTH - RAIL + 3, HEIGHT - RAIL - cornerThroat, WIDTH - RAIL, HEIGHT - RAIL),
+    makeSeg(WIDTH - RAIL - cornerMouth, HEIGHT - RAIL - C, WIDTH - RAIL - cornerThroat, HEIGHT - RAIL, WIDTH - RAIL, HEIGHT - RAIL),
+    makeSeg(WIDTH - RAIL - C, HEIGHT - RAIL - cornerMouth, WIDTH - RAIL, HEIGHT - RAIL - cornerThroat, WIDTH - RAIL, HEIGHT - RAIL),
 
-    // Side pocket jaws (MT & MB)
-    makeSeg(midX - sideMouth, RAIL + C, midX - sideThroat, RAIL - 4, midX, RAIL - 4),
-    makeSeg(midX + sideMouth, RAIL + C, midX + sideThroat, RAIL - 4, midX, RAIL - 4),
-
-    makeSeg(midX - sideMouth, HEIGHT - RAIL - C, midX - sideThroat, HEIGHT - RAIL + 4, midX, HEIGHT - RAIL + 4),
-    makeSeg(midX + sideMouth, HEIGHT - RAIL - C, midX + sideThroat, HEIGHT - RAIL + 4, midX, HEIGHT - RAIL + 4),
+    // Side pocket jaws
+    makeSeg(midX - sideMouth, RAIL + C, midX - sideThroat, RAIL, midX, RAIL),
+    makeSeg(midX + sideMouth, RAIL + C, midX + sideThroat, RAIL, midX, RAIL),
+    makeSeg(midX - sideMouth, HEIGHT - RAIL - C, midX - sideThroat, HEIGHT - RAIL, midX, HEIGHT - RAIL),
+    makeSeg(midX + sideMouth, HEIGHT - RAIL - C, midX + sideThroat, HEIGHT - RAIL, midX, HEIGHT - RAIL),
   ];
 }
+
+
 
 export function createInitialRack() {
   const { WIDTH, HEIGHT, BALL_RADIUS } = TABLE;
   const balls = [];
 
-  // Spawn cue ball safely INSIDE the kitchen (behind head string at 0.25*WIDTH)
+  
   balls.push({
     id: 0,
     x: WIDTH * 0.20,
@@ -182,7 +186,7 @@ export function createInitialRack() {
     [15, 5, 11, 13, 3],
   ];
 
-  const apexX = WIDTH * 0.68;
+  const apexX = TABLE_POS.FOOT_SPOT_X;
   const apexY = HEIGHT / 2;
   const rowSpacing = BALL_RADIUS * 1.74;
   const colSpacing = BALL_RADIUS * 2.02;
@@ -222,8 +226,8 @@ export function isValidCueBallPosition(x, y, balls, breakOnly = false) {
 
   const minX = RAIL + C + BALL_RADIUS + 1;
   const maxX = breakOnly
-    ? WIDTH * 0.25 - BALL_RADIUS        // ← kitchen right edge
-    : WIDTH - RAIL - C - BALL_RADIUS - 1;
+  ? TABLE_POS.HEAD_STRING_X - BALL_RADIUS
+  : WIDTH - RAIL - C - BALL_RADIUS - 1;
 
   const minY = RAIL + C + BALL_RADIUS + 1;
   const maxY = HEIGHT - RAIL - C - BALL_RADIUS - 1;
@@ -240,11 +244,11 @@ export function isValidCueBallPosition(x, y, balls, breakOnly = false) {
 export function findSafeCueBallSpot(balls) {
   const { WIDTH, HEIGHT } = TABLE;
   const candidates = [
-    { x: WIDTH * 0.20, y: HEIGHT / 2 },
-    { x: WIDTH * 0.20, y: HEIGHT * 0.35 },
-    { x: WIDTH * 0.20, y: HEIGHT * 0.65 },
-    { x: WIDTH * 0.35, y: HEIGHT / 2 },
-  ];
+  { x: TABLE_POS.HEAD_STRING_X * 0.75, y: HEIGHT / 2 },     
+  { x: TABLE_POS.HEAD_STRING_X * 0.75, y: HEIGHT * 0.35 },
+  { x: TABLE_POS.HEAD_STRING_X * 0.75, y: HEIGHT * 0.65 },
+  { x: WIDTH * 0.35, y: HEIGHT / 2 },  
+];
   for (const pos of candidates) {
     if (isValidCueBallPosition(pos.x, pos.y, balls, false)) return pos;
   }
@@ -266,9 +270,9 @@ export function shootCueBall(balls, angleRad, powerRatio, powerBonus = 1.0) {
   cue.vy = Math.sin(angleRad) * speed;
 }
 
-export function stepPhysics(balls, turnEvents, pocketSize = 'NORMAL', timeScale = 1.0) {
+export function stepPhysics(balls, turnEvents, timeScale = 1.0) {
   const { WIDTH, HEIGHT, RAIL, BALL_RADIUS } = TABLE;
-  const pockets = getPockets(pocketSize);
+  const pockets = getPockets();
   const segments = getCushionSegments();
 
   const substeps = Math.max(BASE_SUBSTEPS, Math.ceil(BASE_SUBSTEPS * timeScale));
@@ -568,11 +572,10 @@ export function computeAimPrediction(balls, angleRad, deflectionLength = 75, max
   };
 }
 
-export function computeAIShot(balls, aiGroup, difficulty = 'PRO', pocketSize = 'NORMAL') {
+export function computeAIShot(balls, aiGroup, difficulty = 'PRO') {
   const cue = balls.find((b) => b.id === 0);
   if (!cue || cue.pocketed) return { angle: 0, power: 0.65 };
-
-  const pockets = getPockets(pocketSize);
+  const pockets = getPockets();
   const { BALL_RADIUS } = TABLE;
 
   const isTargetBall = (id) => {

@@ -6,6 +6,7 @@ import {
   Group,
   Line,
   Path,
+  Rect,
   RoundedRect,
   Skia,
   RadialGradient,
@@ -21,6 +22,7 @@ import {
   computeAimPrediction,
   isValidCueBallPosition,
   TABLE_GEOM,
+  TABLE_POS,
 } from '../engine/poolPhysics';
 import { getBallGroup, getRemainingCount } from '../engine/rules8Ball';
 
@@ -96,6 +98,7 @@ function buildPolarCapSkPath(R, ax, ay, az, h) {
   return Skia.Path.MakeFromSVGString(d) || Skia.Path.Make();
 }
 
+
 const StaticTableLayer = React.memo(function StaticTableLayer({ pockets }) {
   const { WIDTH, HEIGHT, RAIL } = TABLE;
   const {
@@ -107,154 +110,376 @@ const StaticTableLayer = React.memo(function StaticTableLayer({ pockets }) {
   } = TABLE_GEOM;
   const midX = WIDTH / 2;
   const midY = HEIGHT / 2;
+  const tableR = RAIL + 3;            // 24 — concentric with corner pocket centers
+  const capSize = RAIL + cornerThroat; // 45 — flush with the pocket lip & cushion start
 
-  const paths = useMemo(() => {
+  const { tableClip, feltClip, cushions, railStrips } = useMemo(() => {
     const make = (svgStr) => Skia.Path.MakeFromSVGString(svgStr);
+    const makeRounded = (x, y, w, h, r) =>
+      make(
+        `M ${x + r},${y} ` +
+        `L ${x + w - r},${y} Q ${x + w},${y} ${x + w},${y + r} ` +
+        `L ${x + w},${y + h - r} Q ${x + w},${y + h} ${x + w - r},${y + h} ` +
+        `L ${x + r},${y + h} Q ${x},${y + h} ${x},${y + h - r} ` +
+        `L ${x},${y + r} Q ${x},${y} ${x + r},${y} Z`
+      );
+
+    const B = 3.8;                        // Molded bevel height (~35% of 11 px cushion depth)
+    const S = 5.5;                        // Tight dark strip along each cushion nose
+    const cInset = cornerMouth - B + 1.1; // 32.3 — stays 1.1 px strictly inside 45° jaw
+    const sInset = sideMouth - 1.4;       // 21.1 — stays ~1.0 px inside 32.5° side jaw
+
+    const cList = [
+      // Top-Left
+      {
+        id: 'TL',
+        body: make(
+          `M ${RAIL + cornerThroat},${RAIL} L ${midX - sideThroat},${RAIL} ` +
+          `L ${midX - sideMouth},${RAIL + C} L ${RAIL + cornerMouth},${RAIL + C} Z`
+        ),
+        topFace: make(
+          `M ${RAIL + cornerThroat},${RAIL} L ${midX - sideThroat},${RAIL} ` +
+          `L ${midX - sInset},${RAIL + C - B} L ${RAIL + cInset},${RAIL + C - B} Z`
+        ),
+        ridgeP1: vec(RAIL + cInset, RAIL + C - B),
+        ridgeP2: vec(midX - sInset, RAIL + C - B),
+        gradStart: vec(0, RAIL),
+        gradEnd: vec(0, RAIL + C),
+        jawShades: [
+          make(`M ${RAIL + cornerThroat},${RAIL} L ${RAIL + cornerMouth},${RAIL + C} L ${RAIL + cInset},${RAIL + C - B} Z`),
+          make(`M ${midX - sideThroat},${RAIL} L ${midX - sideMouth},${RAIL + C} L ${midX - sInset},${RAIL + C - B} Z`),
+        ],
+      },
+      // Top-Right
+      {
+        id: 'TR',
+        body: make(
+          `M ${midX + sideThroat},${RAIL} L ${WIDTH - RAIL - cornerThroat},${RAIL} ` +
+          `L ${WIDTH - RAIL - cornerMouth},${RAIL + C} L ${midX + sideMouth},${RAIL + C} Z`
+        ),
+        topFace: make(
+          `M ${midX + sideThroat},${RAIL} L ${WIDTH - RAIL - cornerThroat},${RAIL} ` +
+          `L ${WIDTH - RAIL - cInset},${RAIL + C - B} L ${midX + sInset},${RAIL + C - B} Z`
+        ),
+        ridgeP1: vec(midX + sInset, RAIL + C - B),
+        ridgeP2: vec(WIDTH - RAIL - cInset, RAIL + C - B),
+        gradStart: vec(0, RAIL),
+        gradEnd: vec(0, RAIL + C),
+        jawShades: [
+          make(`M ${midX + sideThroat},${RAIL} L ${midX + sideMouth},${RAIL + C} L ${midX + sInset},${RAIL + C - B} Z`),
+          make(`M ${WIDTH - RAIL - cornerThroat},${RAIL} L ${WIDTH - RAIL - cornerMouth},${RAIL + C} L ${WIDTH - RAIL - cInset},${RAIL + C - B} Z`),
+        ],
+      },
+      // Bottom-Left
+      {
+        id: 'BL',
+        body: make(
+          `M ${RAIL + cornerThroat},${HEIGHT - RAIL} L ${midX - sideThroat},${HEIGHT - RAIL} ` +
+          `L ${midX - sideMouth},${HEIGHT - RAIL - C} L ${RAIL + cornerMouth},${HEIGHT - RAIL - C} Z`
+        ),
+        topFace: make(
+          `M ${RAIL + cornerThroat},${HEIGHT - RAIL} L ${midX - sideThroat},${HEIGHT - RAIL} ` +
+          `L ${midX - sInset},${HEIGHT - RAIL - C + B} L ${RAIL + cInset},${HEIGHT - RAIL - C + B} Z`
+        ),
+        ridgeP1: vec(RAIL + cInset, HEIGHT - RAIL - C + B),
+        ridgeP2: vec(midX - sInset, HEIGHT - RAIL - C + B),
+        gradStart: vec(0, HEIGHT - RAIL),
+        gradEnd: vec(0, HEIGHT - RAIL - C),
+        jawShades: [
+          make(`M ${RAIL + cornerThroat},${HEIGHT - RAIL} L ${RAIL + cornerMouth},${HEIGHT - RAIL - C} L ${RAIL + cInset},${HEIGHT - RAIL - C + B} Z`),
+          make(`M ${midX - sideThroat},${HEIGHT - RAIL} L ${midX - sideMouth},${HEIGHT - RAIL - C} L ${midX - sInset},${HEIGHT - RAIL - C + B} Z`),
+        ],
+      },
+      // Bottom-Right
+      {
+        id: 'BR',
+        body: make(
+          `M ${midX + sideThroat},${HEIGHT - RAIL} L ${WIDTH - RAIL - cornerThroat},${HEIGHT - RAIL} ` +
+          `L ${WIDTH - RAIL - cornerMouth},${HEIGHT - RAIL - C} L ${midX + sideMouth},${HEIGHT - RAIL - C} Z`
+        ),
+        topFace: make(
+          `M ${midX + sideThroat},${HEIGHT - RAIL} L ${WIDTH - RAIL - cornerThroat},${HEIGHT - RAIL} ` +
+          `L ${WIDTH - RAIL - cInset},${HEIGHT - RAIL - C + B} L ${midX + sInset},${HEIGHT - RAIL - C + B} Z`
+        ),
+        ridgeP1: vec(midX + sInset, HEIGHT - RAIL - C + B),
+        ridgeP2: vec(WIDTH - RAIL - cInset, HEIGHT - RAIL - C + B),
+        gradStart: vec(0, HEIGHT - RAIL),
+        gradEnd: vec(0, HEIGHT - RAIL - C),
+        jawShades: [
+          make(`M ${midX + sideThroat},${HEIGHT - RAIL} L ${midX + sideMouth},${HEIGHT - RAIL - C} L ${midX + sInset},${HEIGHT - RAIL - C + B} Z`),
+          make(`M ${WIDTH - RAIL - cornerThroat},${HEIGHT - RAIL} L ${WIDTH - RAIL - cornerMouth},${HEIGHT - RAIL - C} L ${WIDTH - RAIL - cInset},${HEIGHT - RAIL - C + B} Z`),
+        ],
+      },
+      // Left
+      {
+        id: 'L',
+        body: make(
+          `M ${RAIL},${RAIL + cornerThroat} L ${RAIL + C},${RAIL + cornerMouth} ` +
+          `L ${RAIL + C},${HEIGHT - RAIL - cornerMouth} L ${RAIL},${HEIGHT - RAIL - cornerThroat} Z`
+        ),
+        topFace: make(
+          `M ${RAIL},${RAIL + cornerThroat} L ${RAIL + C - B},${RAIL + cInset} ` +
+          `L ${RAIL + C - B},${HEIGHT - RAIL - cInset} L ${RAIL},${HEIGHT - RAIL - cornerThroat} Z`
+        ),
+        ridgeP1: vec(RAIL + C - B, RAIL + cInset),
+        ridgeP2: vec(RAIL + C - B, HEIGHT - RAIL - cInset),
+        gradStart: vec(RAIL, 0),
+        gradEnd: vec(RAIL + C, 0),
+        jawShades: [
+          make(`M ${RAIL},${RAIL + cornerThroat} L ${RAIL + C},${RAIL + cornerMouth} L ${RAIL + C - B},${RAIL + cInset} Z`),
+          make(`M ${RAIL},${HEIGHT - RAIL - cornerThroat} L ${RAIL + C},${HEIGHT - RAIL - cornerMouth} L ${RAIL + C - B},${HEIGHT - RAIL - cInset} Z`),
+        ],
+      },
+      // Right
+      {
+        id: 'R',
+        body: make(
+          `M ${WIDTH - RAIL},${RAIL + cornerThroat} L ${WIDTH - RAIL - C},${RAIL + cornerMouth} ` +
+          `L ${WIDTH - RAIL - C},${HEIGHT - RAIL - cornerMouth} L ${WIDTH - RAIL},${HEIGHT - RAIL - cornerThroat} Z`
+        ),
+        topFace: make(
+          `M ${WIDTH - RAIL},${RAIL + cornerThroat} L ${WIDTH - RAIL - C + B},${RAIL + cInset} ` +
+          `L ${WIDTH - RAIL - C + B},${HEIGHT - RAIL - cInset} L ${WIDTH - RAIL},${HEIGHT - RAIL - cornerThroat} Z`
+        ),
+        ridgeP1: vec(WIDTH - RAIL - C + B, RAIL + cInset),
+        ridgeP2: vec(WIDTH - RAIL - C + B, HEIGHT - RAIL - cInset),
+        gradStart: vec(WIDTH - RAIL, 0),
+        gradEnd: vec(WIDTH - RAIL - C, 0),
+        jawShades: [
+          make(`M ${WIDTH - RAIL},${RAIL + cornerThroat} L ${WIDTH - RAIL - C},${RAIL + cornerMouth} L ${WIDTH - RAIL - C + B},${RAIL + cInset} Z`),
+          make(`M ${WIDTH - RAIL},${HEIGHT - RAIL - cornerThroat} L ${WIDTH - RAIL - C},${HEIGHT - RAIL - cornerMouth} L ${WIDTH - RAIL - C + B},${HEIGHT - RAIL - cInset} Z`),
+        ],
+      },
+    ];
+
+    // Tight dark strips hugging each cushion nose (no blurry shadow halo)
+    const strips = [
+      { id: 'TL', x: RAIL + cornerMouth, y: RAIL + C, w: midX - sideMouth - (RAIL + cornerMouth), h: S, start: vec(0, RAIL + C), end: vec(0, RAIL + C + S), a: 0.34 },
+      { id: 'TR', x: midX + sideMouth, y: RAIL + C, w: WIDTH - RAIL - cornerMouth - (midX + sideMouth), h: S, start: vec(0, RAIL + C), end: vec(0, RAIL + C + S), a: 0.34 },
+      { id: 'BL', x: RAIL + cornerMouth, y: HEIGHT - RAIL - C - S, w: midX - sideMouth - (RAIL + cornerMouth), h: S, start: vec(0, HEIGHT - RAIL - C), end: vec(0, HEIGHT - RAIL - C - S), a: 0.24 },
+      { id: 'BR', x: midX + sideMouth, y: HEIGHT - RAIL - C - S, w: WIDTH - RAIL - cornerMouth - (midX + sideMouth), h: S, start: vec(0, HEIGHT - RAIL - C), end: vec(0, HEIGHT - RAIL - C - S), a: 0.24 },
+      { id: 'L', x: RAIL + C, y: RAIL + cornerMouth, w: S, h: HEIGHT - (RAIL + cornerMouth) * 2, start: vec(RAIL + C, 0), end: vec(RAIL + C + S, 0), a: 0.3 },
+      { id: 'R', x: WIDTH - RAIL - C - S, y: RAIL + cornerMouth, w: S, h: HEIGHT - (RAIL + cornerMouth) * 2, start: vec(WIDTH - RAIL - C, 0), end: vec(WIDTH - RAIL - C - S, 0), a: 0.3 },
+    ];
 
     return {
-      topLeftCushion: make(
-        `M ${RAIL + cornerThroat},${RAIL - 2} ` +
-        `L ${midX - sideThroat},${RAIL - 2} ` +
-        `L ${midX - sideMouth},${RAIL + C} ` +
-        `L ${RAIL + cornerMouth},${RAIL + C} Z`
-      ),
-      topRightCushion: make(
-        `M ${midX + sideThroat},${RAIL - 2} ` +
-        `L ${WIDTH - RAIL - cornerThroat},${RAIL - 2} ` +
-        `L ${WIDTH - RAIL - cornerMouth},${RAIL + C} ` +
-        `L ${midX + sideMouth},${RAIL + C} Z`
-      ),
-      bottomLeftCushion: make(
-        `M ${RAIL + cornerThroat},${HEIGHT - RAIL + 2} ` +
-        `L ${midX - sideThroat},${HEIGHT - RAIL + 2} ` +
-        `L ${midX - sideMouth},${HEIGHT - RAIL - C} ` +
-        `L ${RAIL + cornerMouth},${HEIGHT - RAIL - C} Z`
-      ),
-      bottomRightCushion: make(
-        `M ${midX + sideThroat},${HEIGHT - RAIL + 2} ` +
-        `L ${WIDTH - RAIL - cornerThroat},${HEIGHT - RAIL + 2} ` +
-        `L ${WIDTH - RAIL - cornerMouth},${HEIGHT - RAIL - C} ` +
-        `L ${midX + sideMouth},${HEIGHT - RAIL - C} Z`
-      ),
-      leftCushion: make(
-        `M ${RAIL - 2},${RAIL + cornerThroat} ` +
-        `L ${RAIL + C},${RAIL + cornerMouth} ` +
-        `L ${RAIL + C},${HEIGHT - RAIL - cornerMouth} ` +
-        `L ${RAIL - 2},${HEIGHT - RAIL - cornerThroat} Z`
-      ),
-      rightCushion: make(
-        `M ${WIDTH - RAIL + 2},${RAIL + cornerThroat} ` +
-        `L ${WIDTH - RAIL - C},${RAIL + cornerMouth} ` +
-        `L ${WIDTH - RAIL - C},${HEIGHT - RAIL - cornerMouth} ` +
-        `L ${WIDTH - RAIL + 2},${HEIGHT - RAIL - cornerThroat} Z`
-      ),
+      tableClip: makeRounded(0, 0, WIDTH, HEIGHT, tableR),
+      feltClip: make(`M ${RAIL},${RAIL} H ${WIDTH - RAIL} V ${HEIGHT - RAIL} H ${RAIL} Z`),
+      cushions: cList,
+      railStrips: strips,
     };
   }, [WIDTH, HEIGHT, RAIL, C, cornerMouth, cornerThroat, sideMouth, sideThroat, midX]);
 
+  const longRailDots = [0.16, 0.28, 0.4, 0.6, 0.72, 0.84];
+  const shortRailDots = [0.28, 0.5, 0.72];
+
   return (
     <Group>
-      <RoundedRect x={0} y={0} width={WIDTH} height={HEIGHT} r={24}>
-        <LinearGradient
-          start={vec(0, 0)}
-          end={vec(WIDTH, HEIGHT)}
-          colors={[COLORS.woodRailDark, COLORS.woodRail, '#721414', COLORS.woodRailDark]}
-        />
-      </RoundedRect>
-      <RoundedRect
-        x={0} y={0} width={WIDTH} height={HEIGHT} r={24}
-        style="stroke" strokeWidth={2.5} color={COLORS.woodBorder}
-      />
+      {/* Subtle outer table drop shadow */}
+      <RoundedRect x={0} y={5} width={WIDTH} height={HEIGHT} r={tableR} color="rgba(0,0,0,0.46)" />
 
-      <RoundedRect x={0} y={0} width={44} height={44} r={14}>
-        <LinearGradient start={vec(0, 0)} end={vec(44, 44)}
-          colors={[COLORS.metalHighlight, COLORS.metalCorner, COLORS.metalShadow]} />
-      </RoundedRect>
-      <RoundedRect x={WIDTH - 44} y={0} width={44} height={44} r={14}>
-        <LinearGradient start={vec(WIDTH, 0)} end={vec(WIDTH - 44, 44)}
-          colors={[COLORS.metalHighlight, COLORS.metalCorner, COLORS.metalShadow]} />
-      </RoundedRect>
-      <RoundedRect x={0} y={HEIGHT - 44} width={44} height={44} r={14}>
-        <LinearGradient start={vec(0, HEIGHT)} end={vec(44, HEIGHT - 44)}
-          colors={[COLORS.metalHighlight, COLORS.metalCorner, COLORS.metalShadow]} />
-      </RoundedRect>
-      <RoundedRect x={WIDTH - 44} y={HEIGHT - 44} width={44} height={44} r={14}>
-        <LinearGradient start={vec(WIDTH, HEIGHT)} end={vec(WIDTH - 44, HEIGHT - 44)}
-          colors={[COLORS.metalHighlight, COLORS.metalCorner, COLORS.metalShadow]} />
-      </RoundedRect>
+      <Group clip={tableClip}>
+        {/* 1. Satin mahogany rails */}
+        <Rect x={0} y={0} width={WIDTH} height={HEIGHT} color="#58120F" />
+        <Rect x={0} y={0} width={WIDTH} height={RAIL}>
+          <LinearGradient
+            start={vec(0, 0)}
+            end={vec(0, RAIL)}
+            colors={['#430D0A', '#8D231E', '#A12E28', '#6B1713', '#3D0B09']}
+            positions={[0, 0.2, 0.45, 0.8, 1]}
+          />
+        </Rect>
+        <Rect x={0} y={HEIGHT - RAIL} width={WIDTH} height={RAIL}>
+          <LinearGradient
+            start={vec(0, HEIGHT - RAIL)}
+            end={vec(0, HEIGHT)}
+            colors={['#3D0B09', '#6B1713', '#A12E28', '#8D231E', '#430D0A']}
+            positions={[0, 0.2, 0.55, 0.8, 1]}
+          />
+        </Rect>
+        <Rect x={0} y={0} width={RAIL} height={HEIGHT}>
+          <LinearGradient
+            start={vec(0, 0)}
+            end={vec(RAIL, 0)}
+            colors={['#430D0A', '#8D231E', '#A12E28', '#6B1713', '#3D0B09']}
+            positions={[0, 0.2, 0.45, 0.8, 1]}
+          />
+        </Rect>
+        <Rect x={WIDTH - RAIL} y={0} width={RAIL} height={HEIGHT}>
+          <LinearGradient
+            start={vec(WIDTH - RAIL, 0)}
+            end={vec(WIDTH, 0)}
+            colors={['#3D0B09', '#6B1713', '#A12E28', '#8D231E', '#430D0A']}
+            positions={[0, 0.2, 0.55, 0.8, 1]}
+          />
+        </Rect>
 
-      <RoundedRect x={midX - 24} y={0} width={48} height={RAIL + 4} r={4}>
-        <LinearGradient start={vec(midX - 24, 0)} end={vec(midX + 24, RAIL + 4)}
-          colors={[COLORS.metalHighlight, COLORS.metalCorner, COLORS.metalShadow]} />
-      </RoundedRect>
-      <RoundedRect x={midX - 24} y={HEIGHT - RAIL - 4} width={48} height={RAIL + 4} r={4}>
-        <LinearGradient start={vec(midX - 24, HEIGHT - RAIL - 4)} end={vec(midX + 24, HEIGHT)}
-          colors={[COLORS.metalHighlight, COLORS.metalCorner, COLORS.metalShadow]} />
-      </RoundedRect>
-
-      <RoundedRect
-        x={RAIL - 3} y={RAIL - 3}
-        width={WIDTH - (RAIL - 3) * 2}
-        height={HEIGHT - (RAIL - 3) * 2}
-        r={6}
-      >
-        <LinearGradient
-          start={vec(RAIL, RAIL)}
-          end={vec(WIDTH - RAIL, HEIGHT - RAIL)}
-          colors={[COLORS.feltBlueLight, COLORS.feltBlue, COLORS.feltBlueDark]}
-        />
-      </RoundedRect>
-
-      {[
-        paths.topLeftCushion,
-        paths.topRightCushion,
-        paths.bottomLeftCushion,
-        paths.bottomRightCushion,
-        paths.leftCushion,
-        paths.rightCushion,
-      ].map((cPath, idx) =>
-        cPath ? (
-          <Group key={idx}>
-            <Path path={cPath} color={COLORS.cushionBlue} />
-            <Path path={cPath} style="stroke" strokeWidth={1.4} color={COLORS.cushionShadow} />
+        {/* 2. Brushed gunmetal-silver corner castings (stop flush at cushion start) */}
+        {[
+          {
+            x: 0, y: 0, sx: 0, sy: 0, ex: capSize, ey: capSize,
+            seams: [[capSize, 0, capSize, RAIL], [0, capSize, RAIL, capSize]],
+            sheens: [[capSize - 1.5, 1, capSize - 1.5, RAIL - 1], [1, capSize - 1.5, RAIL - 1, capSize - 1.5]],
+          },
+          {
+            x: WIDTH - capSize, y: 0, sx: WIDTH, sy: 0, ex: WIDTH - capSize, ey: capSize,
+            seams: [[WIDTH - capSize, 0, WIDTH - capSize, RAIL], [WIDTH - RAIL, capSize, WIDTH, capSize]],
+            sheens: [[WIDTH - capSize + 1.5, 1, WIDTH - capSize + 1.5, RAIL - 1], [WIDTH - RAIL + 1, capSize - 1.5, WIDTH - 1, capSize - 1.5]],
+          },
+          {
+            x: 0, y: HEIGHT - capSize, sx: 0, sy: HEIGHT, ex: capSize, ey: HEIGHT - capSize,
+            seams: [[capSize, HEIGHT - RAIL, capSize, HEIGHT], [0, HEIGHT - capSize, RAIL, HEIGHT - capSize]],
+            sheens: [[capSize - 1.5, HEIGHT - RAIL + 1, capSize - 1.5, HEIGHT - 1], [1, HEIGHT - capSize + 1.5, RAIL - 1, HEIGHT - capSize + 1.5]],
+          },
+          {
+            x: WIDTH - capSize, y: HEIGHT - capSize, sx: WIDTH, sy: HEIGHT, ex: WIDTH - capSize, ey: HEIGHT - capSize,
+            seams: [[WIDTH - capSize, HEIGHT - RAIL, WIDTH - capSize, HEIGHT], [WIDTH - RAIL, HEIGHT - capSize, WIDTH, HEIGHT - capSize]],
+            sheens: [[WIDTH - capSize + 1.5, HEIGHT - RAIL + 1, WIDTH - capSize + 1.5, HEIGHT - 1], [WIDTH - RAIL + 1, HEIGHT - capSize + 1.5, WIDTH - 1, HEIGHT - capSize + 1.5]],
+          },
+        ].map((cap, idx) => (
+          <Group key={`cap-${idx}`}>
+            <Rect x={cap.x} y={cap.y} width={capSize} height={capSize}>
+              <LinearGradient
+                start={vec(cap.sx, cap.sy)}
+                end={vec(cap.ex, cap.ey)}
+                colors={['#2C3645', '#6E7F94', '#A8B5C6', '#4E5D70', '#1E2733']}
+                positions={[0, 0.2, 0.48, 0.78, 1]}
+              />
+            </Rect>
+            {cap.seams.map(([x1, y1, x2, y2], sIdx) => (
+              <Line key={`sm-${sIdx}`} p1={vec(x1, y1)} p2={vec(x2, y2)} color="rgba(16, 8, 8, 0.7)" strokeWidth={1.5} />
+            ))}
+            {cap.sheens.map(([x1, y1, x2, y2], sIdx) => (
+              <Line key={`sh-${sIdx}`} p1={vec(x1, y1)} p2={vec(x2, y2)} color="rgba(226, 232, 240, 0.35)" strokeWidth={1} />
+            ))}
           </Group>
-        ) : null
-      )}
+        ))}
 
-      {[0.18, 0.34, 0.66, 0.82].map((r) => (
-        <Group key={`d-${r}`}>
-          <Circle cx={WIDTH * r} cy={RAIL / 2} r={1.8} color="rgba(226,232,240,0.85)" />
-          <Circle cx={WIDTH * r} cy={HEIGHT - RAIL / 2} r={1.8} color="rgba(226,232,240,0.85)" />
-        </Group>
-      ))}
-      <Circle cx={RAIL / 2} cy={midY} r={1.8} color="rgba(226,232,240,0.85)" />
-      <Circle cx={WIDTH - RAIL / 2} cy={midY} r={1.8} color="rgba(226,232,240,0.85)" />
+        {/* 3. Tight outer maroon pocket liner (behind feltClip so it frames wood/chrome only) */}
+        {pockets.map((p) => (
+          <Circle key={`rim-${p.id}`} cx={p.x} cy={p.y} r={p.r + 0.9} color="#2D0908" />
+        ))}
 
-      {pockets.map((p) => (
-        <Group key={p.id}>
-          <Circle cx={p.x} cy={p.y} r={p.r + 3.5} color="#5B1414" />
-          <Circle cx={p.x} cy={p.y} r={p.r + 1.2} color={COLORS.metalCorner} />
-          <Circle cx={p.x} cy={p.y} r={p.r} color={COLORS.pocket} />
-          <Circle cx={p.x} cy={p.y} r={p.r}>
+        {/* 4. Playing bed, tight dark rail strips & molded 3D blue cushions (zero black outlines) */}
+        <Group clip={feltClip}>
+          <Rect x={RAIL} y={RAIL} width={WIDTH - RAIL * 2} height={HEIGHT - RAIL * 2}>
             <RadialGradient
-              c={vec(p.x, p.y)}
-              r={p.r}
-              colors={['rgba(0,0,0,0.98)', 'rgba(0,0,0,0.55)', 'rgba(0,0,0,0.05)']}
-              positions={[0, 0.7, 1]}
+              c={vec(midX, midY - 8)}
+              r={WIDTH * 0.56}
+              colors={['#43A7D8', '#2788BA', '#15587F']}
+              positions={[0, 0.62, 1]}
             />
-          </Circle>
-        </Group>
-      ))}
+          </Rect>
 
-      <Line
-        p1={vec(WIDTH * 0.25, RAIL + C + 4)}
-        p2={vec(WIDTH * 0.25, HEIGHT - RAIL - C - 4)}
-        color="rgba(255,255,255,0.32)" strokeWidth={1.3}
+          <Line
+            p1={vec(TABLE_POS.HEAD_STRING_X, RAIL)}
+            p2={vec(TABLE_POS.HEAD_STRING_X, HEIGHT - RAIL)}
+            color="rgba(255,255,255,0.28)"
+            strokeWidth={1.1}
+          />
+          <Circle cx={TABLE_POS.HEAD_STRING_X} cy={midY} r={2} color="rgba(255,255,255,0.42)" />
+          <Circle cx={TABLE_POS.FOOT_SPOT_X} cy={midY} r={2} color="rgba(255,255,255,0.42)" />
+
+          {railStrips.map((st) => (
+            <Rect key={`strip-${st.id}`} x={st.x} y={st.y} width={st.w} height={st.h}>
+              <LinearGradient
+                start={st.start}
+                end={st.end}
+                colors={[`rgba(3, 22, 38, ${st.a})`, 'rgba(3, 22, 38, 0)']}
+              />
+            </Rect>
+          ))}
+
+          {cushions.map((c) =>
+            c.body && c.topFace ? (
+              <Group key={`cush-${c.id}`}>
+                <Path path={c.body}>
+                  <LinearGradient
+                    start={c.gradStart}
+                    end={c.gradEnd}
+                    colors={['#145C84', '#227EAD', '#0B4364']}
+                    positions={[0, 0.52, 1]}
+                  />
+                </Path>
+                <Path path={c.topFace}>
+                  <LinearGradient
+                    start={c.gradStart}
+                    end={c.gradEnd}
+                    colors={['#3A9ED1', '#48AEE0', '#2381B5']}
+                    positions={[0, 0.42, 1]}
+                  />
+                </Path>
+                {c.jawShades.map((jp, jIdx) =>
+                  jp ? <Path key={jIdx} path={jp} color="rgba(4, 28, 46, 0.45)" /> : null
+                )}
+                <Line
+                  p1={c.ridgeP1}
+                  p2={c.ridgeP2}
+                  color="rgba(186, 230, 253, 0.4)"
+                  strokeWidth={0.9}
+                  strokeCap="round"
+                />
+              </Group>
+            ) : null
+          )}
+        </Group>
+
+        {/* 5. Pure circular pocket wells drawn over rail/cap edges for clean cutoffs */}
+        {pockets.map((p) => {
+          const isCorner = p.type === 'corner';
+          const gx = p.x + (isCorner ? (p.x < midX ? 2.2 : -2.2) : 0);
+          const gy = p.y + (isCorner ? (p.y < midY ? 2.2 : -2.2) : (p.y < midY ? 2.4 : -2.4));
+          return (
+            <Circle key={p.id} cx={p.x} cy={p.y} r={p.r}>
+              <RadialGradient
+                c={vec(gx, gy)}
+                r={p.r * 1.02}
+                colors={['#000000', '#050202', '#3F100D']}
+                positions={[0, 0.7, 1]}
+              />
+            </Circle>
+          );
+        })}
+
+        {/* Thin continuous mahogany rim bridging the outer edge of side pockets */}
+        <Rect x={midX - 24} y={0} width={48} height={2.2} color="#3B0B09" />
+        <Rect x={midX - 24} y={HEIGHT - 2.2} width={48} height={2.2} color="#3B0B09" />
+
+        {/* 6. Pearl rail diamonds (3 per segment) */}
+        {longRailDots.map((r) => (
+          <Group key={`ld-${r}`}>
+            <Circle cx={WIDTH * r} cy={RAIL / 2} r={1.6} color="rgba(0,0,0,0.34)" />
+            <Circle cx={WIDTH * r} cy={RAIL / 2 - 0.25} r={1.25} color="#E2E8F0" />
+            <Circle cx={WIDTH * r} cy={HEIGHT - RAIL / 2} r={1.6} color="rgba(0,0,0,0.34)" />
+            <Circle cx={WIDTH * r} cy={HEIGHT - RAIL / 2 - 0.25} r={1.25} color="#E2E8F0" />
+          </Group>
+        ))}
+        {shortRailDots.map((r) => (
+          <Group key={`sd-${r}`}>
+            <Circle cx={RAIL / 2} cy={HEIGHT * r} r={1.6} color="rgba(0,0,0,0.34)" />
+            <Circle cx={RAIL / 2} cy={HEIGHT * r - 0.25} r={1.25} color="#E2E8F0" />
+            <Circle cx={WIDTH - RAIL / 2} cy={HEIGHT * r} r={1.6} color="rgba(0,0,0,0.34)" />
+            <Circle cx={WIDTH - RAIL / 2} cy={HEIGHT * r - 0.25} r={1.25} color="#E2E8F0" />
+          </Group>
+        ))}
+      </Group>
+
+      {/* Outer metallic edge rim matching corner chrome radius */}
+      <RoundedRect
+        x={0.75}
+        y={0.75}
+        width={WIDTH - 1.5}
+        height={HEIGHT - 1.5}
+        r={tableR - 0.5}
+        style="stroke"
+        strokeWidth={1.3}
+        color="rgba(148, 163, 184, 0.26)"
       />
-      <Circle cx={WIDTH * 0.25} cy={midY} r={2.5} color="rgba(255,255,255,0.45)" />
-      <Circle cx={WIDTH * 0.68} cy={midY} r={2.5} color="rgba(255,255,255,0.45)" />
     </Group>
   );
 });
+
+
 
 const SkiaBall = React.memo(function SkiaBall({ index, id, ballsSV, pocketDropsSV, font }) {
   const R = TABLE.BALL_RADIUS;
@@ -271,7 +496,11 @@ const SkiaBall = React.memo(function SkiaBall({ index, id, ballsSV, pocketDropsS
 
   const textWidth = useMemo(() => {
     if (!font || isCue) return label.length * 4.2;
-    try { return font.measureText(label).width; } catch { return label.length * 4.2; }
+    try {
+      return font.measureText(label).width;
+    } catch {
+      return label.length * 4.2;
+    }
   }, [font, isCue, label]);
 
   const opacity = useDerivedValue(() => {
@@ -368,7 +597,8 @@ const SkiaBall = React.memo(function SkiaBall({ index, id, ballsSV, pocketDropsS
       <Group transform={shadowTransform} opacity={shadowOpacity}>
         <Circle cx={1.8} cy={2.4} r={R * 1.15}>
           <RadialGradient
-            c={vec(1.8, 2.4)} r={R * 1.15}
+            c={vec(1.8, 2.4)}
+            r={R * 1.15}
             colors={['rgba(0, 0, 0, 0.34)', 'rgba(0, 0, 0, 0.14)', 'rgba(0, 0, 0, 0.0)']}
             positions={[0, 0.62, 1]}
           />
@@ -405,7 +635,8 @@ const SkiaBall = React.memo(function SkiaBall({ index, id, ballsSV, pocketDropsS
 
           <Circle cx={0} cy={0} r={R}>
             <RadialGradient
-              c={vec(-R * 0.32, -R * 0.36)} r={R * 1.35}
+              c={vec(-R * 0.32, -R * 0.36)}
+              r={R * 1.35}
               colors={[
                 'rgba(255,255,255,0.28)',
                 'rgba(255,255,255,0.0)',
@@ -435,13 +666,12 @@ export default function PoolTable({
   ballInHand,
   isBreak,
   activeGroup,
-  pocketSize = 'NORMAL',
   tapToShoot = false,
   onTapShoot,
   onMoveCueBall,
   scale = 1,
 }) {
-  const pockets = useMemo(() => getPockets(pocketSize), [pocketSize]);
+  const pockets = useMemo(() => getPockets(), []);
   const cueBall = balls.find((b) => b.id === 0);
 
   const badgeFont = useMemo(() => {
@@ -459,14 +689,30 @@ export default function PoolTable({
   }, []);
 
   const stateRef = useRef({
-    balls, aimAngle, canInteract, ballInHand, isBreak, tapToShoot, scale,
-    onChangeAim, onMoveCueBall, onTapShoot,
+    balls,
+    aimAngle,
+    canInteract,
+    ballInHand,
+    isBreak,
+    tapToShoot,
+    scale,
+    onChangeAim,
+    onMoveCueBall,
+    onTapShoot,
   });
 
   useEffect(() => {
     stateRef.current = {
-      balls, aimAngle, canInteract, ballInHand, isBreak, tapToShoot, scale,
-      onChangeAim, onMoveCueBall, onTapShoot,
+      balls,
+      aimAngle,
+      canInteract,
+      ballInHand,
+      isBreak,
+      tapToShoot,
+      scale,
+      onChangeAim,
+      onMoveCueBall,
+      onTapShoot,
     };
   });
 
@@ -655,8 +901,6 @@ export default function PoolTable({
         >
           <StaticTableLayer pockets={pockets} />
 
-          {/* BALL-IN-HAND RING REMOVED HERE */}
-
           {balls.map((b, idx) => (
             <SkiaBall
               key={b.id}
@@ -799,7 +1043,7 @@ export default function PoolTable({
 
 const styles = StyleSheet.create({
   wrapper: {
-    borderRadius: 24,
+    borderRadius: 22,
     zIndex: 5,
     overflow: 'visible',
   },
